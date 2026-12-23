@@ -1,0 +1,32 @@
+// Gera as imagens do README em docs/prints. Antes: npm run build e node testes/servidor.mjs. Precisa do ffmpeg para os GIFs.
+// A tela de vídeos fica de fora: as capas são de personagens de terceiros.
+import { execFileSync } from "node:child_process"; import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { abrir, pagina, senha } from "./base.mjs";
+const D = "docs/prints/", b = await abrir(), T = {}, rosto = "AA=="; mkdirSync(D, { recursive: true });
+const tira = async (p, n) => { T[n] = (await p.screenshot()).toString("base64"); };
+const papel = async (p, x, y) => { const r = await p.locator("[data-papel]").boundingBox(), t = await p.locator("[data-papel]").evaluate((c) => [c.width, c.height]); return [r.x + (x / t[0]) * r.width, r.y + (y / t[1]) * r.height]; };
+const cor = (p, n) => p.getByRole("button", { name: n, exact: true }).tap();
+function gif(quadros, n, fps) { const d = mkdtempSync(join(tmpdir(), "q-")); quadros.forEach((q, i) => writeFileSync(join(d, String(i).padStart(3, "0") + ".png"), q)); execFileSync("ffmpeg", ["-v", "error", "-y", "-framerate", String(fps), "-i", join(d, "%03d.png"), "-vf", "scale=300:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=none", D + n + ".gif"]); }
+await Promise.all([
+  (async () => { const p = await pagina(b); await p.evaluate(() => document.querySelector(".instalar")?.remove()); await p.waitForTimeout(400); await tira(p, "inicio"); })(),
+  (async () => { const p = await pagina(b, { tela: "colorir" }); await p.getByRole("button", { name: "Borboleta" }).tap(); await p.waitForFunction(() => document.querySelector(".papel canvas")?.width === 900); await p.waitForTimeout(400); const q = [await p.screenshot()];
+    for (const [c, l] of [["Cor #ff8a2b", [[150, 230], [750, 230]]], ["Cor #f47fb4", [[250, 520], [650, 520]]], ["Cor #ffd21f", [[216, 306], [684, 306], [450, 270]]], ["Cor #4cc3e8", [[265, 621], [635, 621]]], ["Cor #8f5fd6", [[450, 440], [450, 520], [450, 600], [450, 670]]], ["Arco-íris", [[450, 860]]]]) { await cor(p, c); for (const [x, y] of l) { await p.touchscreen.tap(...await papel(p, x, y)); await p.waitForTimeout(60); q.push(await p.screenshot()); } }
+    T.colorir = q.at(-1).toString("base64"); gif([...q, ...Array(6).fill(q.at(-1))], "colorir", 3); })(),
+  (async () => { const p = await pagina(b, { tela: "folha" }); await p.waitForFunction(() => document.querySelector(".papel canvas")?.width === 900); await p.waitForTimeout(400);
+    const risca = async (pts) => { await p.mouse.move(...await papel(p, ...pts[0])); await p.mouse.down(); for (const q of pts) await p.mouse.move(...await papel(p, ...q)); await p.mouse.up(); }; const arco = (x, y, r, a, z, k = 1) => Array.from({ length: 40 }, (_, i) => { const g = a + ((z - a) * i) / 39; return [x + Math.cos(g) * r, y + Math.sin(g) * r * k]; }), P = Math.PI;
+    for (const [c, r] of [["#f0413a", 330], ["#ff8a2b", 296], ["#ffd21f", 262], ["#2f9e4f", 228], ["#2f6fd0", 194], ["#8f5fd6", 160]]) { await cor(p, "Cor " + c); await risca(arco(450, 620, r, P, 2 * P)); }
+    await cor(p, "Tamanho 2 de 3"); await cor(p, "Cor #8ad13f"); for (const y of [900, 950, 1000]) await risca(Array.from({ length: 40 }, (_, i) => [40 + i * 21, y + Math.sin(i / 3) * 14])); await cor(p, "Tamanho 3 de 3"); await cor(p, "Tamanho 1 de 3"); await cor(p, "Cor #23304a"); await risca(arco(450, 790, 90, 0, 2 * P)); await risca([[415, 770], [416, 771]]); await risca([[485, 770], [486, 771]]); await risca(arco(450, 795, 45, 0.3, P - 0.3)); await cor(p, "Tamanho 2 de 3"); await cor(p, "Carimbo"); for (const [c, x, y] of [["#ffd21f", 140, 180], ["#ffd21f", 740, 160], ["#f47fb4", 450, 150], ["#ff8a2b", 160, 860], ["#f0413a", 740, 860]]) { await cor(p, "Cor " + c); await p.touchscreen.tap(...await papel(p, x, y)); } await tira(p, "folha"); })(),
+  (async () => { const p = await pagina(b, { tela: "bichos" }); await p.waitForTimeout(400); await tira(p, "bichos"); })(),
+  (async () => { const p = await pagina(b, { tela: "memoria" }); const c = p.locator(".carta"); await c.nth(1).tap(); await p.waitForTimeout(500); await tira(p, "memoria"); })(),
+  (async () => { const p = await pagina(b, { tela: "sombras" }); await p.waitForTimeout(400); await tira(p, "sombras"); })(),
+  (async () => { const p = await pagina(b, { tela: "bichos" }); await p.getByRole("button", { name: "Trancar nesta tela" }).tap(); await senha(p, "4821"); await senha(p, "4821"); await p.getByText("Trancar nesta tela?").waitFor(); await tira(p, "trancar"); })(),
+  (async () => { const p = await pagina(b, { estado: { senha: "4821", rosto } }); await p.getByRole("button", { name: "Abrir com Face ID" }).waitFor(); await p.waitForTimeout(300); await tira(p, "rosto"); })(),
+]);
+{ const p = await pagina(b, { tela: "pular" }); await p.waitForTimeout(500); const q = []; let t = 0; for (let i = 0; i < 60; i++) { const agora = Date.now(); if (agora - t > 850) { t = agora; await p.locator(".pista").tap(); } q.push(await p.screenshot()); } T.pular = q[30].toString("base64"); gif(q, "pular", 10); }
+const letra = readFileSync("node_modules/@fontsource-variable/grandstander/files/grandstander-latin-wght-normal.woff2").toString("base64");
+const cartaz = async (n, nomes, fundo, w, h) => { const p = await (await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1.5 })).newPage();
+  await p.setContent(`<style>@font-face{font-family:G;src:url(data:font/woff2;base64,${letra});font-weight:100 900}body{margin:0;height:${h}px;background:${fundo};display:flex;justify-content:center;align-items:center;gap:26px;font:800 22px G;color:#23304a;text-align:center}figure{margin:0}img{width:236px;display:block;border-radius:30px;border:7px solid #23304a;margin-bottom:14px}</style>${nomes.map(([k, r]) => `<figure><img src="data:image/png;base64,${T[k]}">${r}</figure>`).join("")}`); await p.waitForTimeout(300); await p.screenshot({ path: D + n + ".png" }); };
+await cartaz("telas", [["inicio", "Início"], ["colorir", "Colorir"], ["folha", "Folha branca"], ["pular", "Pula, Capivara!"]], "#8fd3f0", 1140, 640);
+await cartaz("brincadeiras", [["bichos", "Bichos"], ["memoria", "Memória"], ["sombras", "Sombras"]], "#ffd98a", 880, 640);
+await cartaz("trava", [["trancar", "Trancar na tela"], ["rosto", "Abrir com Face ID"]], "#c9ec9f", 620, 640);
+await b.close(); process.exit(0);
